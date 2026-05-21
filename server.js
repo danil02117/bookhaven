@@ -114,6 +114,25 @@ async function initDb() {
     UNIQUE(user_id, book_id)
   )`);
 
+  db.run(`CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    book_id INTEGER NOT NULL,
+    review_text TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (book_id) REFERENCES books(id)
+  )`);
+
+  db.run(`CREATE TABLE IF NOT EXISTS user_preferences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE NOT NULL,
+    favorite_genres TEXT DEFAULT '[]',
+    favorite_authors TEXT DEFAULT '[]',
+    created_at TEXT DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  )`);
+
   if (needsSeed) {
     seedBooks();
   }
@@ -748,6 +767,131 @@ app.get('/api/activity', (req, res) => {
       createdAt: r[1]
     })) : [];
     res.json(activity);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Reviews API
+app.post('/api/reviews', authMiddleware, (req, res) => {
+  try {
+    const { bookId, reviewText } = req.body;
+    if (!bookId || !reviewText || reviewText.trim().length < 10) {
+      return res.status(400).json({ error: 'Review must be at least 10 characters' });
+    }
+    
+    db.run("INSERT INTO reviews (user_id, book_id, review_text) VALUES (?, ?, ?)", 
+      [req.user.id, bookId, reviewText.trim()]);
+    saveDb();
+    
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.get('/api/reviews/:bookId', (req, res) => {
+  try {
+    const result = db.exec(
+      `SELECT r.review_text, r.created_at, u.username, r.id as review_id
+       FROM reviews r
+       JOIN users u ON r.user_id = u.id
+       WHERE r.book_id = ?
+       ORDER BY r.created_at DESC`,
+      [req.params.bookId]
+    );
+    const reviews = result[0] ? result[0].values.map(row => ({
+      id: row[3],
+      reviewText: row[0],
+      createdAt: row[1],
+      username: row[2]
+    })) : [];
+    res.json(reviews);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.delete('/api/reviews/:id', authMiddleware, (req, res) => {
+  try {
+    db.run("DELETE FROM reviews WHERE id = ? AND user_id = ?", [req.params.id, req.user.id]);
+    saveDb();
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// User preferences API
+app.get('/api/preferences', authMiddleware, (req, res) => {
+  try {
+    const result = db.exec("SELECT favorite_genres, favorite_authors FROM user_preferences WHERE user_id = ?", [req.user.id]);
+    if (result[0] && result[0].values.length > 0) {
+      res.json({ 
+        favoriteGenres: JSON.parse(result[0].values[0][0] || '[]'),
+        favoriteAuthors: JSON.parse(result[0].values[0][1] || '[]')
+      });
+    } else {
+      res.json({ favoriteGenres: [], favoriteAuthors: [] });
+    }
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.put('/api/preferences', authMiddleware, (req, res) => {
+  try {
+    const { favoriteGenres, favoriteAuthors } = req.body;
+    db.run(`INSERT OR REPLACE INTO user_preferences (user_id, favorite_genres, favorite_authors) 
+            VALUES (?, ?, ?)`, 
+      [req.user.id, JSON.stringify(favoriteGenres || []), JSON.stringify(favoriteAuthors || [])]);
+    saveDb();
+    res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Book recommendations based on user preferences
+app.get('/api/books/recommendations', authMiddleware, (req, res) => {
+  try {
+    const prefs = db.exec("SELECT favorite_genres, favorite_authors FROM user_preferences WHERE user_id = ?", [req.user.id]);
+    let where = [];
+    let params = [];
+    
+    if (prefs[0] && prefs[0].values.length > 0) {
+      const genres = JSON.parse(prefs[0].values[0][0] || '[]');
+      const authors = JSON.parse(prefs[0].values[0][1] || '[]');
+      
+      if (genres.length > 0) {
+        const genrePlaceholders = genres.map(() => '?').join(',');
+        where.push(`genre IN (${genrePlaceholders})`);
+        params.push(...genres);
+      }
+      if (authors.length > 0) {
+        const authorPlaceholders = authors.map(() => '?').join(',');
+        where.push(`author IN (${authorPlaceholders})`);
+        params.push(...authors);
+      }
+    }
+    
+    const whereClause = where.length > 0 ? 'WHERE ' + where.join(' OR ') : '';
+    const result = db.exec(`SELECT * FROM books ${whereClause} ORDER BY RANDOM() LIMIT 10`, params);
+    
+    const columns = ['id', 'title', 'author', 'genre', 'language', 'year', 'pages', 'description', 'isbn', 'publisher', 'rating_avg', 'rating_count'];
+    const books = result[0] ? result[0].values.map(row => {
+      const obj = {};
+      columns.forEach((col, idx) => obj[col] = row[idx]);
+      return obj;
+    }) : [];
+    
+    res.json(books);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
