@@ -1,0 +1,4 @@
+node_modules/
+library.db
+server.log
+server.err

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BookHaven — онлайн-библиотека</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a href="#" class="logo" onclick="navigate('home')">
+        <i class="fas fa-book-open"></i> BookHaven
+      </a>
+      <div class="search-container">
+        <i class="fas fa-search search-icon"></i>
+        <input type="text" id="searchInput" placeholder="Поиск книг, авторов..." oninput="onSearchInput(this.value)" onfocus="showSuggestions()" onblur="hideSuggestionsDelayed()">
+        <div id="suggestions" class="suggestions"></div>
+      </div>
+      <nav class="nav-links">
+        <a href="#" onclick="navigate('home')"><i class="fas fa-home"></i> Главная</a>
+        <a href="#" onclick="navigate('catalog')"><i class="fas fa-book"></i> Каталог</a>
+        <a href="#" onclick="navigate('stats')"><i class="fas fa-chart-bar"></i> Статистика</a>
+      </nav>
+      <div class="auth-section">
+        <div id="guestBtns">
+          <button class="btn btn-outline" onclick="showAuthModal('login')">Войти</button>
+          <button class="btn btn-primary" onclick="showAuthModal('register')">Регистрация</button>
+        </div>
+        <div id="userMenu" class="user-menu" style="display:none">
+          <button class="btn btn-ghost" onclick="navigate('profile')">
+            <i class="fas fa-user"></i> <span id="usernameDisplay"></span>
+          </button>
+          <button class="btn btn-ghost" onclick="logout()"><i class="fas fa-sign-out-alt"></i></button>
+        </div>
+      </div>
+      <button class="theme-toggle" onclick="toggleTheme()" title="Сменить тему">
+        <i class="fas fa-moon"></i>
+      </button>
+      <button class="mobile-menu-btn" onclick="toggleMobileMenu()">
+        <i class="fas fa-bars"></i>
+      </button>
+    </div>
+  </header>
+
+  <main id="app">
+    <div class="loading">
+      <i class="fas fa-spinner fa-spin"></i> Загрузка...
+    </div>
+  </main>
+
+  <div id="authModal" class="modal" onclick="closeModalOnOutside(event)">
+    <div class="modal-content">
+      <span class="modal-close" onclick="closeAuthModal()">&times;</span>
+      <div id="authForm"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
